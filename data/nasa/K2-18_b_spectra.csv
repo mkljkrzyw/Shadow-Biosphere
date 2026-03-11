@@ -1,0 +1,9 @@
+pl_name,spec_type,authors,num_datapoints,instrument,facility,minwavelng,maxwavelng,mintranmid,maxtranmid,note,bibcode,spec_path
+"K2-18 b","Transmission","Benneke et al. 2019",17,"Wide Field Camera 3","Hubble Space Telescope satellite",1.1400,1.6100,,,,"2019ApJ...887L..14B","77/18/82/78/K2_18_b_3.11793_4609_1.tbl"
+"K2-18 b","Transmission","Tsiaras et al. 2019",17,"Wide Field Camera 3","Hubble Space Telescope satellite",1.1560,1.6060,,,,"2019NatAs...3.1086T","52/38/19/41/K2_18_b_3.11793_4396_1.tbl"
+"K2-18 b","Transmission","Benneke et al. 2019",1,"Kepler CCD camera","The Kepler Mission",0.6600,0.6600,,,,"2019ApJ...887L..14B","26/73/62/03/K2_18_b_3.11793_4609_2.tbl"
+"K2-18 b","Transmission","Benneke et al. 2019",2,"Infrared Array Camera (IRAC)","Spitzer Space Telescope satellite",3.5400,4.4900,,,,"2019ApJ...887L..14B","67/26/77/06/K2_18_b_3.11793_4609_3.tbl"
+"K2-18 b","Transmission","Madhusudhan et al. 2023",3401,"Near Infrared Spectrograph (NIRSpec)","NASA 6.5m James Webb Space Telescope (JWST) Satellite Mission",2.7428,5.1743,,,"Figure 3","2023ApJ...956L..13M","53/95/71/99/K2_18_b_3.11793_5255_1.tbl"
+"K2-18 b","Transmission","Madhusudhan et al. 2023",1010,"Near Infrared Imager and Slitless Spectrograph (NIRISS)","NASA 6.5m James Webb Space Telescope (JWST) Satellite Mission",0.8523,2.8270,,,"Figure 3","2023ApJ...956L..13M","42/18/18/80/K2_18_b_3.11793_5255_2.tbl"
+"K2-18 b","Transmission","Madhusudhan et al. 2025",29,"Mid-Infrared Instrument (MIRI) - LRS","NASA 6.5m James Webb Space Telescope (JWST) Satellite Mission",5.7763,11.7914,2460426.628790,2460426.628790,"Figure 4, JExoRES","2025arXiv250412267M","82/49/11/80/K2_18_b_3.11793_5638_1.tbl"
+"K2-18 b","Transmission","Madhusudhan et al. 2025",29,"Mid-Infrared Instrument (MIRI) - LRS","NASA 6.5m James Webb Space Telescope (JWST) Satellite Mission",5.7760,11.7913,2460426.628850,2460426.628850,"Figure 4, JexoPipe","2025arXiv250412267M","22/00/77/70/K2_18_b_3.11793_5638_2.tbl"

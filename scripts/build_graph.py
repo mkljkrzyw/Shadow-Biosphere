@@ -44,13 +44,17 @@ def build_full_kida_graph(folder_path):
     
     total_rxns = 0
     for file_path in reaction_files:
+        # Wyodrębnij numer typu reakcji z nazwy pliku (reactions_1.dat -> 1, reactions_2.dat -> 2, itd.)
+        file_name = os.path.basename(file_path)
+        reaction_type = int(file_name.split('_')[1].split('.')[0])  # 1-7
+        
         with open(file_path, 'r') as f:
             for line in f:
                 rxn = parse_kida_line(line)
                 if rxn:
                     rxn_id = f"R_{total_rxns}"
-                    # Węzeł typu 2: Reakcja [cite: 141]
-                    G.add_node(rxn_id, node_type='reaction', coeffs=rxn['coeffs'])
+                    # Węzeł typu 2: Reakcja [cite: 141] z typem reakcji
+                    G.add_node(rxn_id, node_type='reaction', coeffs=rxn['coeffs'], reaction_type=reaction_type)
                     
                     # Węzły typu 1: Cząsteczki [cite: 140]
                     for s in rxn['substrates']:

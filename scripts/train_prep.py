@@ -11,15 +11,28 @@ from scripts.build_graph import build_full_kida_graph, BASE_DIR
 from scripts.model import GE_GNN
 
 def convert_to_pyg(G):
-    """Konwertuje graf NetworkX na format tensorowy PyTorch Geometric[cite: 147]."""
+    """Konwertuje graf i dodaje parametry fizyczne jako cechy węzłów."""
     nodes = list(G.nodes())
     node_mapping = {node: i for i, node in enumerate(nodes)}
     
-    # Cechy węzłów: 1.0 dla reakcji, 0.0 dla gatunków chemicznych [cite: 139, 140, 141]
-    node_features = [[1.0] if G.nodes[node].get('node_type') == 'reaction' else [0.0] for node in nodes]
+    node_features = []
+    for node in nodes:
+        node_data = G.nodes[node]
+        if node_data.get('node_type') == 'reaction':
+            # Węzeł reakcji: [Type, A, B, C, ReactionType, 0, 0, 0, 0]
+            coeffs = node_data.get('coeffs', {'A': 0.0, 'B': 0.0, 'C': 0.0})
+            reaction_type = float(node_data.get('reaction_type', 0))
+            node_features.append([1.0, coeffs['A'], coeffs['B'], coeffs['C'], reaction_type, 0.0, 0.0, 0.0, 0.0])
+        else:
+            # Węzeł gatunku: [Type, 0, 0, 0, Masa, Entalpia, Jonizacja, Polaryzowalność, 0]
+            # Estymujemy masę na podstawie długości nazwy (prosty proxy dla złożoności cząsteczki)
+            mass = len(node) * 1.0 
+            enthalpy = -200.0 if 'O' in node else 0.0  # Uproszczona termochemia
+            ionization = 13.6  # eV, typowa wartość dla cząsteczek organicznych
+            polarizability = 1.0  # arbitralna jednostka
+            node_features.append([0.0, 0.0, 0.0, 0.0, mass, enthalpy, ionization, polarizability, 0.0])
+            
     x = torch.tensor(node_features, dtype=torch.float)
-    
-    # Krawędzie (Substrat -> Reakcja -> Produkt) [cite: 142, 143]
     edge_index = torch.tensor([[node_mapping[u], node_mapping[v]] for u, v in G.edges()], dtype=torch.long).t().contiguous()
     
     return Data(x=x, edge_index=edge_index)
@@ -37,7 +50,7 @@ if __name__ == "__main__":
     pyg_data = convert_to_pyg(G)
     
     # 3. Inicjalizacja modelu GE-GNN [cite: 77, 126]
-    model = GE_GNN(in_channels=1)
+    model = GE_GNN(in_channels=9)
     
     # 4. Próbny przepływ (Forward Pass) - obliczamy Energię Gibbsa [cite: 129, 152]
     # Wymuszamy brak obliczania gradientów w tym teście

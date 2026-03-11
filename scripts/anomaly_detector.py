@@ -32,7 +32,15 @@ def run_detection():
     
     # 2. Załadowanie mózgu AI z Guardrailami [cite: 85, 126]
     print("[SYSTEM] Aktywacja modelu GE-GNN (Physics-Informed)...")
-    model = GE_GNN(in_channels=1)
+    # Inicjalizacja modelu z 9 kanałami (Typ, A, B, C, ReactionType, ...)
+    model = GE_GNN(in_channels=9, hidden_channels=32)
+    
+    # Ładowanie wytrenowanego mózgu!
+    model_path = os.path.join("models", "ge_gnn_trained.pth")
+    if os.path.exists(model_path):
+        model.load_state_dict(torch.load(model_path, weights_only=True))
+    
+    model.eval() # Ustawiamy model w tryb inferencji (wnioskowania)
     
     # 3. Obliczenie stanu martwej natury (Abiotic Baseline) [cite: 114, 115]
     energy_abiotic, physical_state = compute_physical_guardrails(model, pyg_data)

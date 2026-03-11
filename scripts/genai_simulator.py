@@ -28,7 +28,15 @@ def run_genai_simulation():
     
     G = build_full_kida_graph(BASE_DIR)
     pyg_data = convert_to_pyg(G)
-    model = GE_GNN(in_channels=1)
+    # Inicjalizacja modelu z 9 kanałami (Typ, A, B, C, ReactionType, ...)
+    model = GE_GNN(in_channels=9, hidden_channels=32)
+    
+    # Ładowanie wytrenowanego mózgu!
+    model_path = os.path.join("models", "ge_gnn_trained.pth")
+    if os.path.exists(model_path):
+        model.load_state_dict(torch.load(model_path, weights_only=True))
+    
+    model.eval() # Ustawiamy model w tryb inferencji (wnioskowania)
     
     # 1. Obliczenie czystego tła (Abiotic Baseline) z Guardrailami
     gE_abiotic, _ = compute_physical_guardrails(model, pyg_data)
