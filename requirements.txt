@@ -1,0 +1,30 @@
+# HACK-4-SAGE: Digital Twin Shadow Biosphere Detector
+# Core dependencies for GE-GNN model with PyTorch Geometric
+
+# PyTorch with CUDA 11.7 (compatible with PyTorch Geometric)
+torch==2.0.1
+torchvision==0.15.2
+torchaudio==2.0.2
+
+# PyTorch Geometric with dependencies
+torch-scatter==2.1.1
+torch-sparse==0.6.17
+torch-cluster==1.6.1
+torch-spline-conv==1.2.2
+torch-geometric==2.3.1
+
+# Data processing and scientific computing
+numpy==1.24.3
+pandas==2.0.3
+scikit-learn==1.3.0
+networkx==3.1
+
+# Web framework and visualization
+streamlit==1.28.1
+plotly==5.17.0
+
+# HTTP requests and data handling
+requests==2.31.0
+
+# Optional: for data extraction (used in data_ingest.py)
+# Note: zipfile and io are part of Python standard library

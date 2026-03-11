@@ -1,0 +1,46 @@
+# HACK-4-SAGE: Digital Twin Shadow Biosphere Detector
+# Docker Compose configuration for easy deployment
+
+services:
+  shadow-biosphere-twin:
+    build: .
+    image: hack4sage-shadow-biosphere-twin:latest
+    container_name: shadow-biosphere-twin
+    ports:
+      - "8501:8501"  # Streamlit dashboard
+    volumes:
+      # Mount data directory for persistence
+      - ./data:/app/data
+      # Mount models directory for trained model persistence
+      - ./models:/app/models
+      # Optional: mount logs directory
+      - ./logs:/app/logs
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONPATH=/app
+      - STREAMLIT_SERVER_PORT=8501
+      - STREAMLIT_SERVER_ADDRESS=0.0.0.0
+      - STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
+    restart: unless-stopped
+    # Health check is defined in Dockerfile
+    # For GPU support, uncomment the following lines:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  # Optional: Add a PostgreSQL database for storing results
+  # postgres:
+  #   image: postgres:15-alpine
+  #   container_name: hack4sage-db
+  #   environment:
+  #     - POSTGRES_DB=hack4sage
+  #     - POSTGRES_USER=admin
+  #     - POSTGRES_PASSWORD=securepassword
+  #   volumes:
+  #     - postgres_data:/var/lib/postgresql/data
+  #   ports:
+  #     - "5432:5432"
