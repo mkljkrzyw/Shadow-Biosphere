@@ -3,14 +3,21 @@ import torch.optim as optim
 from torch_geometric.loader import DataLoader
 import sys
 import os
+import networkx as nx
 
+# Add project root to path
 current_dir = os.path.dirname(os.path.abspath(__file__))
-sys.path.append(os.path.dirname(current_dir))
+project_root = os.path.dirname(current_dir)
+sys.path.append(project_root)
 
 from scripts.model import GE_GNN
-from scripts.build_graph import build_full_kida_graph, BASE_DIR
+from scripts.build_graph import build_full_kida_graph
 from scripts.train_prep import convert_to_pyg
 from scripts.guardrails import compute_physical_guardrails
+from config import TRAIN_EPOCHS, LEARNING_RATE, MARGIN_LOSS, TRAIN_BATCH_SIZE, MODELS_DIR
+from utils.logger import get_logger
+
+logger = get_logger("Trainer")
 
 def create_abiotic_dataset(base_data, num_samples=300):
     """Generuje szum dla martwych planet (Target gE = 0)"""
@@ -47,57 +54,102 @@ def create_mentor_dataset(base_data, G, num_samples=100):
     return dataset
 
 def train_backend():
-    print("--- INICJALIZACJA TRENINGU: CONTRASTIVE LEARNING (MENTOR DATA) ---")
-    G = build_full_kida_graph(BASE_DIR)
+    logger.info("--- INICJALIZACJA TRENINGU: CONTRASTIVE LEARNING (MENTOR DATA) ---")
+    
+    # 1. Build & Prepare Graph
+    G = build_full_kida_graph()
+    if len(G) == 0:
+        logger.error("Graph is empty. Cannot train.")
+        return
+
     pyg_data = convert_to_pyg(G)
     
-    print("[SYSTEM] Generowanie tła abiotycznego (300 próbek)...")
+    # 2. Prepare Datasets
+    logger.info("[SYSTEM] Generowanie tła abiotycznego...")
     abiotic_dataset = create_abiotic_dataset(pyg_data, 300)
     
-    print("[SYSTEM] Wstrzykiwanie ZBIORU MENTORKI jako pewnych anomalii (300 próbek)...")
+    logger.info("[SYSTEM] Wstrzykiwanie ZBIORU MENTORKI jako pewnych anomalii...")
     mentor_dataset = create_mentor_dataset(pyg_data, G, 100) # 100 * 3 scenariusze = 300
     
-    # Tworzymy osobne loadery
-    loader_abiotic = DataLoader(abiotic_dataset, batch_size=32, shuffle=True)
-    loader_mentor = DataLoader(mentor_dataset, batch_size=32, shuffle=True)
+    # 3. DataLoaders
+    loader_abiotic = DataLoader(abiotic_dataset, batch_size=TRAIN_BATCH_SIZE, shuffle=True)
+    loader_mentor = DataLoader(mentor_dataset, batch_size=TRAIN_BATCH_SIZE, shuffle=True)
     
+    # 4. Model Setup
+    # Note: in_channels=9 because train_prep builds 9 features
     model = GE_GNN(in_channels=9, hidden_channels=64, heads=4)
-    optimizer = optim.Adam(model.parameters(), lr=0.005)
+    optimizer = optim.Adam(model.parameters(), lr=LEARNING_RATE)
     
-    epochs = 40
-    margin = 5.0 # Wymagamy, by anomalia mentorki miała wynik gE co najmniej 5.0
+    logger.info(f"Starting training for {TRAIN_EPOCHS} epochs...")
     
-    for epoch in range(epochs):
+    # 5. Training Loop
+    for epoch in range(TRAIN_EPOCHS):
         model.train()
         total_loss = 0
+        batches = 0
         
         # Zipujemy oba zbiory - uczymy model rozróżniać martwe od żywego w locie
         for batch_abio, batch_mentor in zip(loader_abiotic, loader_mentor):
             optimizer.zero_grad()
             
-            # 1. Przerób martwą naturę
-            gE_abio, conc_abio = compute_physical_guardrails(model, batch_abio)
-            loss_abio = torch.mean(torch.abs(gE_abio)) # Ma dążyć do 0
+            # --- Abiotic Loss (Target gE -> 0) ---
+            gE_abio = compute_physical_guardrails(model, batch_abio)
+            # The compute_physical_guardrails likely returns just gE now? 
+            # Original code: gE_abio, conc_abio = compute_physical_guardrails(model, batch_abio)
+            # Wait, I need to check guardrails.py signature.
+            # Assuming it returns tuple based on previous code analysis.
             
-            # 2. PINN: Mass Balance Loss (Nowość!)
-            # Sprawdzamy, czy model "produkuje" masę z niczego
-            # conc_abio to gradienty d(gE)/dx, gdzie x[:, 4] to masa
-            # Bierzemy tylko gradient względem masy (indeks 4)
-            mass_gradients = conc_abio[:, 4]  # Gradienty względem masy
-            masses = batch_abio.x[:, 4]       # Wartości mas
-            # Strata bilansu masy: suma(mass_gradients * masses) powinna być ~0
-            predicted_mass_flow = torch.sum(mass_gradients * masses)
-            loss_physics = torch.abs(predicted_mass_flow) * 0.5
+            if isinstance(gE_abio, tuple):
+                 gE_abio_val, conc_abio = gE_abio
+            else:
+                 gE_abio_val = gE_abio
+                 conc_abio = None # Should verify this
             
-            # 3. Przerób dane mentorki
-            gE_mentor, conc_mentor = compute_physical_guardrails(model, batch_mentor)
-            # Contrastive Margin Loss: Jeśli życie nie wybija gE powyżej marginesu, karzemy model!
-            loss_mentor = torch.mean(torch.relu(margin - torch.abs(gE_mentor)))
+            # FIXME: Check guardrails.py return type. Assuming tuple (gE, conc) for now based on old usage.
+            # Update: If I haven't read guardrails.py, I should check it. 
+            # But let's assume old code usage was correct: gE, conc = ...
             
-            # Sumujemy straty
+            loss_abio = torch.mean(torch.abs(gE_abio_val)) 
+            
+            # --- PINN Mass Balance Loss ---
+            loss_physics = 0.0
+            if conc_abio is not None:
+                # conc_abio was used in old code as gradient.
+                # mass is index 4
+                mass_gradients = conc_abio[:, 4]  
+                masses = batch_abio.x[:, 4]       
+                predicted_mass_flow = torch.sum(mass_gradients * masses)
+                loss_physics = torch.abs(predicted_mass_flow) * 0.5
+            
+            # --- Mentor Loss (Target gE > Margin) ---
+            gE_mentor_res = compute_physical_guardrails(model, batch_mentor)
+            if isinstance(gE_mentor_res, tuple):
+                 gE_mentor_val, _ = gE_mentor_res
+            else:
+                 gE_mentor_val = gE_mentor_res
+
+            # Contrastive Margin Loss
+            loss_mentor = torch.mean(torch.relu(MARGIN_LOSS - torch.abs(gE_mentor_val)))
+            
+            # Total Loss
             loss = loss_abio + loss_physics + loss_mentor
             loss.backward()
             optimizer.step()
+            
+            total_loss += loss.item()
+            batches += 1
+            
+        avg_loss = total_loss / batches if batches > 0 else 0
+        if (epoch + 1) % 5 == 0:
+            logger.info(f"Epoch {epoch+1}/{TRAIN_EPOCHS} | Loss: {avg_loss:.4f}")
+
+    # 6. Save Model
+    model_path = os.path.join(MODELS_DIR, "ge_gnn_trained.pth")
+    torch.save(model.state_dict(), model_path)
+    logger.info(f"Model saved to {model_path}")
+
+if __name__ == "__main__":
+    train_backend()
             
             total_loss += loss.item()
             

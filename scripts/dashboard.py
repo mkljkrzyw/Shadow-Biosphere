@@ -8,13 +8,22 @@ import os
 
 # Fix paths
 current_dir = os.path.dirname(os.path.abspath(__file__))
-sys.path.append(os.path.dirname(current_dir))
+project_root = os.path.dirname(current_dir)
+sys.path.append(project_root)
 
-from scripts.build_graph import build_full_kida_graph, BASE_DIR
+from scripts.build_graph import build_full_kida_graph
 from scripts.train_prep import convert_to_pyg
-from scripts.model import GE_GNN
+from scripts.model import GE_GNN 
 from scripts.guardrails import compute_physical_guardrails
 from scripts.genai_simulator import generate_shadow_biosphere
+from config import MODELS_DIR
+
+# Base dir fallback or config
+try:
+    from config import KIDA_VENOT_PATH
+    BASE_DIR = KIDA_VENOT_PATH
+except ImportError:
+    BASE_DIR = os.path.join(project_root, "data", "kida", "VENOT2019")
 
 # --- UI CONFIGURATION ---
 st.set_page_config(page_title="HACK-4-SAGE | Mission Control", layout="wide", initial_sidebar_state="expanded")
@@ -41,15 +50,16 @@ def init_system():
     pyg_data = convert_to_pyg(G)
     model = GE_GNN(in_channels=9, hidden_channels=64, heads=4)
     
-    model_path = os.path.join("models", "ge_gnn_trained.pth")
+    model_path = os.path.join(MODELS_DIR, "ge_gnn_trained.pth")
     if os.path.exists(model_path):
         try:
-            model.load_state_dict(torch.load(model_path, weights_only=True))
+            model.load_state_dict(torch.load(model_path, map_location=torch.device('cpu')))
             print("[SYSTEM] Załadowano wytrenowany model")
-        except RuntimeError as e:
-            print(f"[SYSTEM] Nie można załadować starego modelu (in_channels mismatch). Używam modelu z losowymi wagami: {e}")
+        except Exception as e:
+            print(f"[SYSTEM] Nie można załadować starego modelu. Używam losowych wag: {e}")
     else:
         print("[SYSTEM] Brak pliku modelu. Używam modelu z losowymi wagami.")
+    
     model.eval()
     
     gE_baseline, _ = compute_physical_guardrails(model, pyg_data)

@@ -5,10 +5,15 @@ from torch_geometric.data import Data
 
 # Automatyczna poprawka ścieżki, aby Python widział moduły w folderze 'scripts'
 current_dir = os.path.dirname(os.path.abspath(__file__))
-sys.path.append(os.path.dirname(current_dir))
+project_root = os.path.dirname(current_dir)
+sys.path.append(project_root)
 
-from scripts.build_graph import build_full_kida_graph, BASE_DIR
+from scripts.build_graph import build_full_kida_graph
 from scripts.model import GE_GNN
+from config import KIDA_VENOT_PATH
+
+# Compatibility alias for older scripts that might import BASE_DIR
+BASE_DIR = KIDA_VENOT_PATH
 
 def convert_to_pyg(G):
     """Konwertuje graf i dodaje parametry fizyczne jako cechy węzłów."""
@@ -50,6 +55,7 @@ if __name__ == "__main__":
     pyg_data = convert_to_pyg(G)
     
     # 3. Inicjalizacja modelu GE-GNN [cite: 77, 126]
+    # Używamy 9 kanałów wejściowych zgodnie z definicją w convert_to_pyg
     model = GE_GNN(in_channels=9)
     
     # 4. Próbny przepływ (Forward Pass) - obliczamy Energię Gibbsa [cite: 129, 152]

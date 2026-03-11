@@ -2,13 +2,19 @@ import torch
 import sys
 import os
 
+# Updated path handling
 current_dir = os.path.dirname(os.path.abspath(__file__))
-sys.path.append(os.path.dirname(current_dir))
+project_root = os.path.dirname(current_dir)
+sys.path.append(project_root)
 
 from scripts.model import GE_GNN
-from scripts.build_graph import build_full_kida_graph, BASE_DIR
+from scripts.build_graph import build_full_kida_graph
 from scripts.train_prep import convert_to_pyg
 from scripts.guardrails import compute_physical_guardrails
+from config import KIDA_VENOT_PATH, MODELS_DIR
+
+# Alias for compatibility
+BASE_DIR = KIDA_VENOT_PATH
 
 def generate_shadow_biosphere(base_features, perturbation_scale=5.0):
     """
@@ -32,9 +38,13 @@ def run_genai_simulation():
     model = GE_GNN(in_channels=9, hidden_channels=32)
     
     # Ładowanie wytrenowanego mózgu!
-    model_path = os.path.join("models", "ge_gnn_trained.pth")
+    model_path = os.path.join(MODELS_DIR, "ge_gnn_trained.pth")
     if os.path.exists(model_path):
-        model.load_state_dict(torch.load(model_path, weights_only=True))
+        try:
+            model.load_state_dict(torch.load(model_path, map_location=torch.device('cpu')))
+            print("[SYSTEM] Model GenAI załadowany.")
+        except Exception:
+            print("[WARNING] Nie udało się załadować wag. Używam losowych wag.")
     
     model.eval() # Ustawiamy model w tryb inferencji (wnioskowania)
     

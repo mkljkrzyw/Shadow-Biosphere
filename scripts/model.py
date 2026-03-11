@@ -2,9 +2,15 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import torch_geometric.nn as gnn
+from typing import Tuple, Union, Optional, List
 
 class GE_GNN(nn.Module):
-    def __init__(self, in_channels=4, hidden_channels=64, heads=4, dropout_rate=0.2):
+    """
+    Gibbs Energy Graph Neural Network (GE-GNN).
+    Predicts the excess Gibbs Free Energy (gE) of the planetary atmosphere
+    based on the chemical reaction network topology and parameters.
+    """
+    def __init__(self, in_channels: int = 9, hidden_channels: int = 64, heads: int = 4, dropout_rate: float = 0.2):
         super(GE_GNN, self).__init__()
         self.dropout_rate = dropout_rate
         # KRYTYCZNE: Utrzymujemy Softplus dla zachowania różniczkowalności termodynamicznej (Guardrails)
@@ -25,30 +31,48 @@ class GE_GNN(nn.Module):
         self.fc1 = nn.Linear(hidden_channels * 2, 64)
         self.fc2 = nn.Linear(64, 1)
 
-    def forward(self, x, edge_index, batch=None, return_latent=False, return_attention=False, stellar_flux=1.0):
+    def forward(self, x: torch.Tensor, edge_index: torch.Tensor, batch: Optional[torch.Tensor] = None, 
+                return_latent: bool = False, return_attention: bool = False, stellar_flux: float = 1.0) -> Union[torch.Tensor, Tuple[torch.Tensor, ...]]:
+        """
+        Forward pass of the model.
+
+        Args:
+            x (Tensor): Node features.
+            edge_index (Tensor): Graph connectivity.
+            batch (Tensor, optional): Batch vector.
+            return_latent (bool): Whether to return latent node embeddings.
+            return_attention (bool): Whether to return attention weights.
+            stellar_flux (float): Multiplier for photochemical reaction rates.
+
+        Returns:
+            Tensor or Tuple: Predicted gE, and optionally embeddings/attention.
+        """
         if batch is None:
             batch = torch.zeros(x.size(0), dtype=torch.long, device=x.device)
 
         # --- MODYFIKACJA CECH DLA REAKCJI FOTOCHEMICZNYCH (ITYPE 1-3) ---
-        # Reakcje fotochemiczne mają reaction_type = 1, 2, 3 (z plików reactions_1.dat, reactions_2.dat, reactions_3.dat)
-        # Cecha reaction_type jest na pozycji 4 (indeks 4) w tensorze cech
-        # Modyfikujemy cechy wejściowe dla reakcji ITYPE 1-3: x[reakcje_foto] *= stellar_flux
-        # Uwaga: mnożymy tylko cechy związane z reakcjami, nie typ węzła (indeks 0) ani współczynniki A,B,C (indeksy 1-3)
         if stellar_flux != 1.0:
-            # Znajdź indeksy węzłów reakcji (typ węzła = 1.0 na pozycji 0)
-            reaction_mask = x[:, 0] > 0.5  # Węzły reakcji mają pierwszą cechę = 1.0
-            # Znajdź reakcje fotochemiczne (reaction_type = 1, 2, 3)
-            photo_mask = torch.logical_and(reaction_mask, torch.logical_and(x[:, 4] >= 1.0, x[:, 4] <= 3.0))
+            # Mask logic:
+            # Index 0: Node Type (1.0 = Reaction, 0.0 = Species)
+            # Index 4: Reaction Type (for reactions), Mass (for species)
+            # We want to scale features for Photochemical Reactions (Reaction Type 1-3)
             
-            # Tworzymy maskę dla cech do modyfikacji (wszystkie kolumny od 1 do końca)
-            # Używamy broadcastingu do stworzenia maski 2D
-            feature_mask = torch.zeros_like(x, dtype=torch.bool)
-            feature_mask[:, 1:] = True  # Wszystkie cechy od indeksu 1
+            is_reaction = x[:, 0] > 0.5 
+            reaction_type = x[:, 4]
+            is_photochemical = (reaction_type >= 1.0) & (reaction_type <= 3.0)
             
-            # Łączymy maski: tylko cechy reakcji fotochemicznych od indeksu 1
-            final_mask = photo_mask.unsqueeze(1) & feature_mask
+            photo_mask = is_reaction & is_photochemical
             
-            # Stosujemy modyfikację bez operacji in-place
+            # Create a mask for features to scale. 
+            # We scale indices 1, 2, 3 (A, B, C Arrhenius params)
+            # We scale indices 1:4 to only affect reaction coefficients
+            scale_mask = torch.zeros_like(x, dtype=torch.bool)
+            scale_mask[:, 1:4] = True 
+            
+            # Apply mask
+            final_mask = photo_mask.unsqueeze(1) & scale_mask
+            
+            # Apply scaling
             x = torch.where(final_mask, x * stellar_flux, x)
 
         # --- WARSTWA WEJŚCIOWA ---
@@ -80,11 +104,10 @@ class GE_GNN(nn.Module):
         gE = self.fc2(out)
 
         # --- ZARZĄDZANIE WYJŚCIAMI (Zależnie od potrzeb Dashboardu/Treningu) ---
-        if return_attention and return_latent:
-            return gE, graph_embedding, (attn_edge_index, attn_weights)
-        elif return_latent:
-            return gE, graph_embedding
-        elif return_attention:
-            return gE, (attn_edge_index, attn_weights)
-
-        return gE
+        ret = [gE]
+        if return_latent:
+            ret.append(graph_embedding)
+        if return_attention:
+            ret.append((attn_edge_index, attn_weights))
+            
+        return ret[0] if len(ret) == 1 else tuple(ret)

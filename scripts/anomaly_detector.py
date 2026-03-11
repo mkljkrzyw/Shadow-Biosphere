@@ -5,17 +5,22 @@ import pandas as pd
 
 # Fix ścieżki - pozwala na importy między plikami w folderze scripts
 current_dir = os.path.dirname(os.path.abspath(__file__))
-sys.path.append(os.path.dirname(current_dir))
+project_root = os.path.dirname(current_dir)
+sys.path.append(project_root)
 
-from scripts.build_graph import build_full_kida_graph, BASE_DIR
+from scripts.build_graph import build_full_kida_graph
 from scripts.train_prep import convert_to_pyg
 from scripts.model import GE_GNN
 from scripts.guardrails import compute_physical_guardrails
+from config import MODELS_DIR
+
+# Alias for compatibility if needed
+BASE_DIR = os.path.join(project_root, "data", "kida", "VENOT2019")
 
 def load_nasa_observation(planet_name="K2-18_b"):
     """Wczytuje dane spektroskopowe pobrane w Kroku 1[cite: 121, 124]."""
     # Dopasowanie nazwy pliku do tego, co zapisał skrypt ingest
-    path = os.path.join("data", "nasa", f"{planet_name}_spectra.csv")
+    path = os.path.join(project_root, "data", "nasa", f"{planet_name}_spectra.csv")
     if os.path.exists(path):
         return pd.read_csv(path)
     return None
@@ -28,6 +33,11 @@ def run_detection():
     # 1. Inicjalizacja Cyfrowego Bliźniaka [cite: 63]
     print("[SYSTEM] Budowa grafu reakcji VENOT2019...")
     G = build_full_kida_graph(BASE_DIR)
+    
+    if len(G) == 0:
+        print("[ERROR] Graf pusty. Uruchom 'python main.py --ingest'")
+        return
+
     pyg_data = convert_to_pyg(G)
     
     # 2. Załadowanie mózgu AI z Guardrailami [cite: 85, 126]
@@ -36,9 +46,15 @@ def run_detection():
     model = GE_GNN(in_channels=9, hidden_channels=32)
     
     # Ładowanie wytrenowanego mózgu!
-    model_path = os.path.join("models", "ge_gnn_trained.pth")
+    model_path = os.path.join(MODELS_DIR, "ge_gnn_trained.pth")
     if os.path.exists(model_path):
-        model.load_state_dict(torch.load(model_path, weights_only=True))
+        try:
+            model.load_state_dict(torch.load(model_path, map_location=torch.device('cpu')))
+            print("[SYSTEM] Model załadowany.")
+        except Exception as e:
+            print(f"[WARNING] Nie udało się załadować wag modelu: {e}")
+    else:
+        print("[WARNING] Brak pliku modelu. Używam losowych wag (uruchom --train).")
     
     model.eval() # Ustawiamy model w tryb inferencji (wnioskowania)
     
