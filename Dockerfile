@@ -21,9 +21,10 @@ COPY requirements.txt .
 # Install Python dependencies
 # Note: PyTorch Geometric wheels require specific PyTorch versions
 # We use pip with --no-cache-dir to reduce image size
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
 
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir torch-scatter==2.1.1 torch-sparse==0.6.17 torch-cluster==1.6.1 torch-spline-conv==1.2.2 -f https://data.pyg.org/whl/torch-2.0.1+cu117.html && \
+    pip install --no-cache-dir -r requirements.txt
 # Copy application code
 COPY . .
 
